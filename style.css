@@ -141,3 +141,5 @@ footer a:first-child { margin-left: 0; }
 .fk-faq summary { font-weight: 700; cursor: pointer; font-size: 17px; }
 .fk-faq details p { margin: 8px 0 0; }
 @media (max-width: 720px) { .fk-hero h1 { font-size: 32px; } .fk-sec h2 { font-size: 24px; } }
+.store a.store-btn { display: inline-flex; align-items: center; gap: 8px; background: var(--navy); color: #fff; padding: 10px 16px; border-radius: 12px; font-size: 14px; font-weight: 700; text-decoration: none; }
+.store a.store-btn:hover { opacity: .85; }
