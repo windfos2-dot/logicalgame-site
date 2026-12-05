@@ -1,0 +1,11 @@
+# logicalgame
+
+> 광고 없이 한 번 사서 끝까지 즐기는 경영·시뮬레이션 게임과 앱을 만드는 한국의 개발사. 첫 작품은 「여의도 펀드왕」(Android, iOS 출시 예정).
+
+## 게임
+- [여의도 펀드왕](https://logicalgame.cloud/fundking.html): 1996년 여의도 구석 칸에서 시작한 운용사를 30년 뒤 업계 1위로 키우는 경영 시뮬레이션. 실제 한국 증시 30년 흐름, 10막, 광고·앱 안 결제 없음, 오프라인, 한국어·영어·일본어.
+
+## 안내
+- [개인정보처리방침](https://logicalgame.cloud/privacy.html): 개인정보를 수집하지 않음, 저장은 기기 안에만.
+- [이용약관](https://logicalgame.cloud/terms.html)
+- 문의: logicalgame0404@gmail.com

@@ -124,3 +124,20 @@ footer a:first-child { margin-left: 0; }
   .bar nav a { margin-left: 14px; font-size: 14px; }
   .bar nav a.hide-sm { display: none; }
 }
+
+/* 2026-12 검색 점검: 영어 부분 제목(h2)을 h1 모양으로, 게임 상세 링크, 게임 소개 페이지 */
+.doc h2.doc-title { font-size: 34px; letter-spacing: -.03em; margin: 48px 0 8px; }
+.more-link { display: inline-block; margin-top: 14px; font-weight: 700; color: var(--coral); }
+.more-link::after { content: " ›"; }
+.fk-hero { padding: 64px 0 24px; }
+.fk-hero h1 { font-size: 46px; line-height: 1.18; letter-spacing: -.035em; margin: 10px 0 14px; font-weight: 800; }
+.fk-facts { display: flex; flex-wrap: wrap; gap: 8px; margin: 16px 0 0; padding: 0; list-style: none; }
+.fk-facts li { padding: 6px 12px; border-radius: 999px; background: #f3f0ff; font-size: 14px; font-weight: 600; }
+.fk-sec { padding: 40px 0; }
+.fk-sec h2 { font-size: 30px; }
+.fk-sec h3 { font-size: 20px; margin: 26px 0 6px; }
+.fk-sec p, .fk-sec li { font-size: 16px; line-height: 1.75; }
+.fk-faq details { border-top: 1px solid #e6e3f2; padding: 14px 0; }
+.fk-faq summary { font-weight: 700; cursor: pointer; font-size: 17px; }
+.fk-faq details p { margin: 8px 0 0; }
+@media (max-width: 720px) { .fk-hero h1 { font-size: 32px; } .fk-sec h2 { font-size: 24px; } }
