@@ -19,6 +19,11 @@ a { color: inherit; }
 .brand .mark { width: 30px; height: 30px; border-radius: 9px; background: linear-gradient(135deg, var(--gold), var(--coral)); display: grid; place-items: center; color: var(--navy); font-size: 16px; font-weight: 900; }
 .bar nav a { color: rgba(255,255,255,.78); text-decoration: none; margin-left: 22px; font-size: 15px; font-weight: 600; }
 .bar nav a:hover { color: #fff; }
+@media (max-width: 430px) {
+  .studio-nav .wrap { align-items: flex-start; flex-direction: column; gap: 11px; height: auto; padding-block: 12px; }
+  .studio-nav nav { display: flex; flex-wrap: wrap; gap: 8px 15px; }
+  .studio-nav nav a { margin-left: 0; white-space: nowrap; }
+}
 
 /* hero */
 .hero { position: relative; overflow: hidden; color: #fff; background: linear-gradient(90deg, rgba(31,29,58,.97) 0%, rgba(31,29,58,.88) 42%, rgba(31,29,58,.35) 100%), url('img/hero-bg.webp') center 40% / cover, var(--navy); }
