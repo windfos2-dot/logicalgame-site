@@ -1,0 +1,316 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>핫페퍼즈 모투대회</title>
+<meta name="robots" content="noindex">
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<style>
+  :root {
+    --bg: var(--tg-theme-bg-color, #ffffff);
+    --bg2: var(--tg-theme-secondary-bg-color, #f2f3f5);
+    --fg: var(--tg-theme-text-color, #15171a);
+    --mute: var(--tg-theme-hint-color, #8a8f98);
+    --accent: var(--tg-theme-button-color, #2f7cf6);
+    --accent-fg: var(--tg-theme-button-text-color, #ffffff);
+    --line: color-mix(in srgb, var(--fg) 9%, transparent);
+    --up: #e5322d;
+    --down: #2f6fe5;
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; background: var(--bg2); color: var(--fg);
+    font: 15px/1.45 -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Pretendard", system-ui, sans-serif; }
+  main { padding: 12px 12px 88px; max-width: 560px; margin: 0 auto; }
+  .card { background: var(--bg); border-radius: 16px; padding: 16px; margin-bottom: 10px; }
+  .row { display: flex; align-items: center; gap: 10px; }
+  .grow { flex: 1; min-width: 0; }
+  .mute { color: var(--mute); font-size: 13px; }
+  .big { font-size: 28px; font-weight: 700; letter-spacing: -0.5px; }
+  .num { font-variant-numeric: tabular-nums; }
+  .up { color: var(--up); } .down { color: var(--down); }
+  .ell { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  h2 { font-size: 13px; color: var(--mute); font-weight: 600; margin: 18px 4px 8px; }
+  .list > div { padding: 12px 0; border-top: 1px solid var(--line); }
+  .list > div:first-child { border-top: 0; padding-top: 0; }
+  .list > div:last-child { padding-bottom: 0; }
+  .rank { width: 26px; font-weight: 700; text-align: center; }
+  .avatar { width: 36px; height: 36px; border-radius: 50%; background: var(--bg2); object-fit: cover;
+    display: flex; align-items: center; justify-content: center; font-weight: 700; color: var(--mute); flex: none; }
+  .pill { font-size: 12px; padding: 2px 8px; border-radius: 99px; background: var(--bg2); color: var(--mute); }
+  .pill.on { background: color-mix(in srgb, #1fa463 15%, transparent); color: #1fa463; }
+  .pos { padding: 6px 0 0 36px; display: none; }
+  .open .pos { display: block; }
+  input { width: 100%; font: inherit; color: var(--fg); background: var(--bg2); border: 0; border-radius: 12px;
+    padding: 12px 14px; outline: none; }
+  button { font: inherit; border: 0; border-radius: 12px; padding: 13px; font-weight: 600; cursor: pointer; }
+  .btn-buy { background: var(--up); color: #fff; flex: 1; }
+  .btn-sell { background: var(--down); color: #fff; flex: 1; }
+  .btn-ghost { background: var(--bg2); color: var(--fg); flex: 1; padding: 9px 4px; font-size: 13px; white-space: nowrap; }
+  button:disabled { opacity: .4; }
+  nav { position: fixed; left: 0; right: 0; bottom: 0; background: var(--bg); border-top: 1px solid var(--line);
+    display: flex; padding: 6px 6px calc(6px + env(safe-area-inset-bottom)); }
+  nav[hidden] { display: none; }
+  nav button { flex: 1; background: none; color: var(--mute); padding: 8px 0; font-size: 12px; font-weight: 600; }
+  nav button b { display: block; font-size: 19px; line-height: 1.2; }
+  nav button.on { color: var(--accent); }
+  .hit { padding: 11px 0; border-top: 1px solid var(--line); cursor: pointer; }
+  .hit:first-child { border-top: 0; }
+  .center { text-align: center; padding: 40px 16px; }
+  .toast { position: fixed; left: 50%; bottom: 96px; transform: translateX(-50%); background: #222; color: #fff;
+    padding: 10px 16px; border-radius: 12px; font-size: 14px; opacity: 0; transition: opacity .2s; pointer-events: none;
+    max-width: 90%; text-align: center; }
+  .toast.show { opacity: .94; }
+  .memo { margin-top: 4px; font-size: 14px; background: var(--bg2); border-radius: 10px; padding: 7px 10px; }
+</style>
+</head>
+<body>
+<main id="view"></main>
+<nav id="nav" hidden>
+  <button data-tab="board" class="on"><b>🏆</b>순위</button>
+  <button data-tab="me"><b>💼</b>내 계좌</button>
+  <button data-tab="trade"><b>⇅</b>거래</button>
+  <button data-tab="feed"><b>💬</b>소식</button>
+</nav>
+<div class="toast" id="toast"></div>
+<script>
+const TG = window.Telegram && Telegram.WebApp;
+// logicalgame.cloud 에서 열리면 데이터는 맥미니 퍼널에서, 서버가 직접 줄 때는 같은 곳에서
+const API = location.hostname.endsWith("logicalgame.cloud") ? "https://macmini.tailb4953f.ts.net/motoo" : "";
+const qs = new URLSearchParams(location.search);
+const INIT = (TG && TG.initData) || (qs.get("dev") ? `dev:${qs.get("dev")}:${encodeURIComponent(qs.get("name") || "")}` : "");
+if (TG) { TG.ready(); TG.expand(); }
+
+const $ = (s) => document.querySelector(s);
+const view = $("#view");
+const state = { tab: "board", me: null, sel: null, open: new Set() };
+
+async function api(path, body) {
+  const r = await fetch(API + path, {
+    method: body ? "POST" : "GET",
+    headers: { "X-Init-Data": INIT, ...(body ? { "Content-Type": "application/json" } : {}) },
+    body: body ? JSON.stringify(body) : undefined,
+  });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(j.detail || `오류 ${r.status}`);
+  return j;
+}
+
+const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const won = (v) => Math.round(v).toLocaleString("ko-KR") + "원";
+const man = (v) => {
+  const a = Math.abs(v), s = v < 0 ? "-" : "";
+  if (a >= 1e8) return s + (a / 1e8).toFixed(a >= 1e9 ? 1 : 2).replace(/\.?0+$/, "") + "억";
+  if (a >= 1e4) return s + Math.round(a / 1e4).toLocaleString("ko-KR") + "만";
+  return s + Math.round(a).toLocaleString("ko-KR");
+};
+const pct = (v) => (v >= 0 ? "+" : "") + v.toFixed(2) + "%";
+const cls = (v) => (v > 0 ? "up" : v < 0 ? "down" : "");
+const px = (v) => v == null ? "-" : won(v);
+const ago = (ts) => {
+  const s = Date.now() / 1000 - ts;
+  if (s < 60) return "방금"; if (s < 3600) return Math.floor(s / 60) + "분 전";
+  if (s < 86400) return Math.floor(s / 3600) + "시간 전"; return Math.floor(s / 86400) + "일 전";
+};
+const avatar = (u) => u.photo ? `<img class="avatar" src="${esc(u.photo)}">` : `<div class="avatar">${esc((u.name || "?").slice(0, 1))}</div>`;
+
+function toast(msg) {
+  const t = $("#toast"); t.textContent = msg; t.classList.add("show");
+  clearTimeout(toast.h); toast.h = setTimeout(() => t.classList.remove("show"), 2600);
+}
+function haptic(kind) { try { TG && TG.HapticFeedback.notificationOccurred(kind); } catch (e) {} }
+
+// ── 화면 ──────────────────────────────────────────
+async function showBoard() {
+  const rows = await api("/api/board");
+  view.innerHTML = `<h2>리그 순위 · 시작 ${man(state.start)}원</h2><div class="card list">${rows.map((r, i) => `
+    <div class="${state.open.has(r.id) ? "open" : ""}" data-uid="${r.id}">
+      <div class="row">
+        <div class="rank">${i + 1}</div>${avatar(r)}
+        <div class="grow"><div class="ell"><b>${esc(r.name)}</b>${r.id === state.me.id ? ' <span class="pill">나</span>' : ""}</div>
+          <div class="mute num">${man(r.total)}원 · 주식 ${Math.round(r.stock / r.total * 100)}%</div></div>
+        <div class="num ${cls(r.multiple - 1)}" style="text-align:right"><b>${r.multiple.toFixed(3)}배</b>
+          <div style="font-size:13px">${pct((r.multiple - 1) * 100)}</div></div>
+      </div>
+      <div class="pos">${r.positions.length ? r.positions.map((p) => `
+        <div class="row mute" style="padding:3px 0"><span class="grow ell">${esc(p.name)}</span>
+          <span class="num">${man(p.value)}</span><span class="num ${cls(p.pnl_pct)}" style="width:62px;text-align:right">${pct(p.pnl_pct)}</span></div>`).join("")
+        : '<div class="mute">전부 현금</div>'}</div>
+    </div>`).join("")}</div>
+    <div class="mute" style="padding:0 4px">이름을 누르면 보유 종목이 보여요.</div>`;
+  view.querySelectorAll("[data-uid]").forEach((el) => el.onclick = () => {
+    const id = +el.dataset.uid; state.open.has(id) ? state.open.delete(id) : state.open.add(id); el.classList.toggle("open");
+  });
+}
+
+async function showMe() {
+  const { me } = await api("/api/me");
+  state.me = me;
+  const ret = (me.multiple - 1) * 100;
+  view.innerHTML = `
+    <div class="card"><div class="mute">총 자산</div>
+      <div class="big num">${won(me.total)}</div>
+      <div class="num ${cls(ret)}">${pct(ret)} · ${me.multiple.toFixed(3)}배</div>
+      <div class="row mute num" style="margin-top:10px"><span class="grow">현금 ${man(me.cash)}원</span><span>주식 ${man(me.stock)}원</span></div>
+    </div>
+    <h2>보유 종목</h2>
+    <div class="card list">${me.positions.length ? me.positions.map((p) => `
+      <div class="row hit" data-sym="${esc(p.sym)}">
+        <div class="grow"><div class="ell"><b>${esc(p.name)}</b></div>
+          <div class="mute num">${p.qty.toLocaleString()}주 · 현재가 ${px(p.last)}</div></div>
+        <div class="num" style="text-align:right"><b>${man(p.value)}원</b>
+          <div class="${cls(p.pnl_pct)}" style="font-size:13px">${pct(p.pnl_pct)} (${man(p.value - p.cost)})</div></div>
+      </div>`).join("") : '<div class="mute">아직 산 종목이 없어요. 거래 탭에서 사 보세요.</div>'}</div>
+`;
+  view.querySelectorAll("[data-sym]").forEach((el) => el.onclick = () => { state.sel = el.dataset.sym; go("trade"); });
+}
+
+async function showTrade() {
+  view.innerHTML = `
+    <div class="card"><input id="q" placeholder="종목 이름이나 코드 (삼성전자, 005930)" autocomplete="off"></div>
+    <div id="hits"></div><div id="ticket"></div>`;
+  const q = $("#q");
+  let timer;
+  q.oninput = () => {
+    clearTimeout(timer);
+    timer = setTimeout(async () => {
+      const v = q.value.trim();
+      if (!v) { $("#hits").innerHTML = ""; return; }
+      const hits = await api("/api/search?q=" + encodeURIComponent(v));
+      $("#hits").innerHTML = hits.length ? `<div class="card">${hits.map((h) => `
+        <div class="row hit" data-sym="${esc(h.sym)}"><span class="grow ell"><b>${esc(h.name)}</b></span>
+          <span class="mute">${esc(h.sym)} · ${esc(h.market)}${h.type !== "STOCK" ? " · " + esc(h.type) : ""}</span></div>`).join("")}</div>`
+        : '<div class="card mute">찾는 종목이 없어요</div>';
+      $("#hits").querySelectorAll("[data-sym]").forEach((el) => el.onclick = () => {
+        state.sel = el.dataset.sym; $("#hits").innerHTML = ""; q.value = ""; q.blur(); ticket();
+      });
+    }, 220);
+  };
+  if (state.sel) ticket();
+}
+
+async function ticket() {
+  const box = $("#ticket");
+  box.innerHTML = '<div class="card mute">시세 받는 중…</div>';
+  const t = await api("/api/quote?sym=" + encodeURIComponent(state.sel));
+  const c = t.cost_rule;
+  const walk = (levels, n) => {                       // 서버와 같은 방식으로 호가를 긁어 본 예상치
+    let left = n, amt = 0, got = 0;
+    for (const [p, q] of levels) { const k = Math.min(left, q); got += k; amt += k * p; left -= k; if (!left) break; }
+    return { got, amt };
+  };
+  const ask1 = t.asks[0] ? t.asks[0][0] : t.last || 0;
+  const bookRows = () => {
+    const a = t.asks.slice(0, 5).reverse(), b = t.bids.slice(0, 5);
+    const row = ([p, q], side) => `<div class="row num" style="font-size:13px;padding:2px 0">
+      <span class="grow ${side === "a" ? "down" : "up"}">${p.toLocaleString()}</span><span class="mute">${q.toLocaleString()}</span></div>`;
+    return a.map((x) => row(x, "a")).join("") + '<div style="border-top:1px solid var(--line);margin:4px 0"></div>' + b.map((x) => row(x, "b")).join("");
+  };
+  box.innerHTML = `
+    <div class="card">
+      <div class="row"><div class="grow"><div class="ell"><b style="font-size:17px">${esc(t.name)}</b></div>
+        <div class="mute">${esc(t.sym)} · ${esc(t.market)}</div></div>
+        <span class="pill ${t.open ? "on" : ""}">${t.open ? "거래 가능" : "장 닫힘"}</span></div>
+      <div class="big num" style="margin-top:8px">${px(t.last)}</div>
+      ${t.prev ? `<div class="num ${cls(t.last - t.prev)}" style="font-size:14px">${pct((t.last / t.prev - 1) * 100)} · 상한 ${t.upper.toLocaleString()} · 하한 ${t.lower.toLocaleString()}</div>` : ""}
+      <div class="mute num" style="margin-top:6px">보유 ${t.held.toLocaleString()}주 · 현금 ${man(t.cash)}원</div>
+      ${t.open ? "" : `<div class="mute" style="margin-top:6px">${esc(t.why)}</div>`}
+    </div>
+    ${t.asks.length || t.bids.length ? `<div class="card"><div class="row mute" style="font-size:12px;margin-bottom:4px"><span class="grow">호가 (위 매도, 아래 매수)</span><span>잔량</span></div>${bookRows()}</div>` : ""}
+    <div class="card">
+      <input id="qty" type="number" inputmode="numeric" min="1" placeholder="수량 (주)">
+      <div class="row" style="margin-top:8px">
+        ${[10, 25, 50, 100].map((p) => `<button class="btn-ghost" data-p="${p}">${p === 100 ? "최대" : p + "%"}</button>`).join("")}
+        ${t.held ? `<button class="btn-ghost" data-all="1">전부</button>` : ""}
+      </div>
+      <div class="mute" style="font-size:12px;margin:6px 2px 0">비율은 현금 기준 매수 수량${t.held ? " · 전부는 보유 주식 전량" : ""}</div>
+      <div id="est" class="mute num" style="margin:10px 2px">수량을 넣으면 예상 금액이 나와요</div>
+      <input id="memo" placeholder="한 줄 이유 (단톡방에 같이 올라가요, 선택)" maxlength="200">
+      <div class="row" style="margin-top:12px">
+        <button class="btn-buy" id="buy" ${t.open ? "" : "disabled"}>매수</button>
+        <button class="btn-sell" id="sell" ${t.open && t.held ? "" : "disabled"}>매도</button>
+      </div>
+      <div class="mute" style="margin-top:10px;font-size:12px">호가대로 체결 (10단계까지, 모자라면 있는 만큼만) ·
+        수수료 ${(c.fee * 100).toFixed(3)}% · 매도세 ${(c.tax * 100).toFixed(2)}% · 평일 09:00부터 15:20</div>
+    </div>`;
+  const qty = $("#qty");
+  const est = () => {
+    const n = parseInt(qty.value) || 0;
+    if (!n) return $("#est").textContent = "수량을 넣으면 예상 금액이 나와요";
+    const b = walk(t.asks, n), s = walk(t.bids, Math.min(n, t.held));
+    let txt = b.got ? `매수 예상 평균 ${won(b.amt / b.got)}, ${won(b.amt)}` + (b.got < n ? ` (호가에 ${b.got.toLocaleString()}주뿐)` : "") : "";
+    if (t.held && s.got) txt += (txt ? " / " : "") + `매도 예상 평균 ${won(s.amt / s.got)}`;
+    $("#est").textContent = txt || "호가가 비어 있어요";
+  };
+  qty.oninput = est;
+  box.querySelectorAll("[data-p]").forEach((b) => b.onclick = () => {
+    const p = +b.dataset.p / 100;
+    qty.value = ask1 ? Math.floor(t.cash * p / (ask1 * (1 + c.fee))) : 0;
+    est();
+  });
+  const all = box.querySelector("[data-all]");
+  if (all) all.onclick = () => { qty.value = t.held; est(); };
+  const send = async (side) => {
+    const n = parseInt(qty.value) || 0;
+    if (n <= 0) return toast("수량을 넣어 주세요");
+    const label = `${t.name} ${n.toLocaleString()}주 ${side === "buy" ? "매수" : "매도"}`;
+    const ok = TG && TG.initData ? await new Promise((res) => TG.showConfirm(label + " 할까요?", res))
+      : qs.get("dev") ? true : confirm(label + " 할까요?");
+    if (!ok) return;
+    try {
+      const r = await api("/api/order", { sym: t.sym, side, qty: n, memo: $("#memo").value });
+      haptic("success");
+      toast(`${side === "buy" ? "매수" : "매도"} 체결 평균 ${px(Math.round(r.price))} × ${r.qty.toLocaleString()}주`
+        + (r.qty < r.asked ? ` (요청 ${r.asked.toLocaleString()}주 중)` : "") + (r.pnl != null ? ` · 손익 ${man(r.pnl)}원` : ""));
+      ticket();
+    } catch (e) { haptic("error"); toast(e.message); }
+  };
+  $("#buy").onclick = () => send("buy");
+  $("#sell").onclick = () => send("sell");
+}
+
+async function showFeed() {
+  const rows = await api("/api/feed");
+  view.innerHTML = `<h2>친구들 거래</h2><div class="card list">${rows.length ? rows.map((r) => `
+    <div>
+      <div class="row"><span class="grow ell"><b>${esc(r.name)}</b> <span class="${r.side === "buy" ? "up" : "down"}">${r.side === "buy" ? "매수" : "매도"}</span>
+        ${esc(r.sym_name)}</span><span class="mute">${ago(r.ts)}</span></div>
+      <div class="mute num">${r.qty.toLocaleString()}주 × 평균 ${px(Math.round(r.price))} = ${man(r.krw)}원${r.pnl != null ? ` · <span class="${cls(r.pnl)}">손익 ${man(r.pnl)}원</span>` : ""}</div>
+      ${r.memo ? `<div class="memo">${esc(r.memo)}</div>` : ""}
+    </div>`).join("") : '<div class="mute">아직 거래가 없어요</div>'}</div>`;
+}
+
+async function showJoin(name) {
+  view.innerHTML = `<div class="card center"><div class="big">👋</div><p><b>${esc(name)}</b> 님, 핫페퍼즈 모투대회예요.</p>
+    <p class="mute">비밀번호를 넣으면 시작 자금 1억 원을 받고 바로 들어가요.</p>
+    <input id="code" type="password" placeholder="비밀번호" style="margin:8px 0"><button class="btn-buy" style="width:100%;flex:none" id="go">들어가기</button></div>`;
+  $("#go").onclick = async () => {
+    try { await api("/api/join", { code: $("#code").value }); boot(); } catch (e) { toast(e.message); }
+  };
+}
+
+const screens = { board: showBoard, me: showMe, trade: showTrade, feed: showFeed };
+async function go(tab) {
+  state.tab = tab;
+  document.querySelectorAll("nav button").forEach((b) => b.classList.toggle("on", b.dataset.tab === tab));
+  window.scrollTo(0, 0);
+  try { await screens[tab](); } catch (e) { view.innerHTML = `<div class="card center mute">${esc(e.message)}</div>`; }
+}
+document.querySelectorAll("nav button").forEach((b) => b.onclick = () => { if (b.dataset.tab !== "trade") state.sel = null; go(b.dataset.tab); });
+
+async function boot() {
+  try {
+    const r = await api("/api/me");
+    if (!r.joined) return showJoin(r.name);
+    state.me = r.me; state.start = r.start_cash;
+    $("#nav").hidden = false;
+    go(state.tab);
+  } catch (e) {
+    view.innerHTML = `<div class="card center"><div class="big">📈</div><p>${esc(e.message)}</p>
+      <p class="mute">텔레그램 봇에서 "리그 열기" 버튼으로 들어와 주세요.</p></div>`;
+  }
+}
+boot();
+</script>
+</body>
+</html>
