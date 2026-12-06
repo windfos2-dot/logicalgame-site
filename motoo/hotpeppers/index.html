@@ -131,14 +131,15 @@ async function showBoard() {
       <div class="row">
         <div class="rank">${i + 1}</div>${avatar(r)}
         <div class="grow"><div class="ell"><b>${esc(r.name)}</b>${r.id === state.me.id ? ' <span class="pill">나</span>' : ""}</div>
-          <div class="mute num">${man(r.total)}원 · 주식 ${Math.round(r.stock / r.total * 100)}%</div></div>
+          <div class="mute num">${man(r.total)}원 · 현금 ${man(r.cash)} · 주식 ${Math.round(r.stock / r.total * 100)}%</div></div>
         <div class="num ${cls(r.multiple - 1)}" style="text-align:right"><b>${r.multiple.toFixed(3)}배</b>
           <div style="font-size:13px">${pct((r.multiple - 1) * 100)}</div></div>
       </div>
       <div class="pos">${r.positions.length ? r.positions.map((p) => `
         <div class="row mute" style="padding:3px 0"><span class="grow ell">${esc(p.name)}</span>
           <span class="num">${man(p.value)}</span><span class="num ${cls(p.pnl_pct)}" style="width:62px;text-align:right">${pct(p.pnl_pct)}</span></div>`).join("")
-        : '<div class="mute">전부 현금</div>'}</div>
+        : '<div class="mute">전부 현금</div>'}
+        ${r.positions.length ? `<div class="row mute" style="padding:3px 0"><span class="grow">현금</span><span class="num">${man(r.cash)}</span><span style="width:62px"></span></div>` : ""}</div>
     </div>`).join("")}</div>
     <div class="mute" style="padding:0 4px">이름을 누르면 보유 종목이 보여요.</div>`;
   view.querySelectorAll("[data-uid]").forEach((el) => el.onclick = () => {
