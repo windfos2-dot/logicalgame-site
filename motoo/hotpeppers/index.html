@@ -69,7 +69,6 @@
 <nav id="nav" hidden>
   <button data-tab="board" class="on"><b>🏆</b>순위</button>
   <button data-tab="me"><b>💼</b>내 계좌</button>
-  <button data-tab="trade"><b>⇅</b>거래</button>
   <button data-tab="feed"><b>💬</b>소식</button>
 </nav>
 <div class="toast" id="toast"></div>
@@ -121,7 +120,6 @@ function toast(msg) {
   const t = $("#toast"); t.textContent = msg; t.classList.add("show");
   clearTimeout(toast.h); toast.h = setTimeout(() => t.classList.remove("show"), 2600);
 }
-function haptic(kind) { try { TG && TG.HapticFeedback.notificationOccurred(kind); } catch (e) {} }
 
 // ── 화면 ──────────────────────────────────────────
 async function showBoard() {
@@ -159,119 +157,13 @@ async function showMe() {
     </div>
     <h2>보유 종목</h2>
     <div class="card list">${me.positions.length ? me.positions.map((p) => `
-      <div class="row hit" data-sym="${esc(p.sym)}">
+      <div class="row">
         <div class="grow"><div class="ell"><b>${esc(p.name)}</b></div>
           <div class="mute num">${p.qty.toLocaleString()}주 · 현재가 ${px(p.last)}</div></div>
         <div class="num" style="text-align:right"><b>${man(p.value)}원</b>
           <div class="${cls(p.pnl_pct)}" style="font-size:13px">${pct(p.pnl_pct)} (${man(p.value - p.cost)})</div></div>
-      </div>`).join("") : '<div class="mute">아직 산 종목이 없어요. 거래 탭에서 사 보세요.</div>'}</div>
+      </div>`).join("") : '<div class="mute">아직 산 종목이 없어요. 봇에서 /매수 삼성전자 100주 처럼 사 보세요.</div>'}</div>
 `;
-  view.querySelectorAll("[data-sym]").forEach((el) => el.onclick = () => { state.sel = el.dataset.sym; go("trade"); });
-}
-
-async function showTrade() {
-  view.innerHTML = `
-    <div class="card"><input id="q" placeholder="종목 이름이나 코드 (삼성전자, 005930)" autocomplete="off"></div>
-    <div id="hits"></div><div id="ticket"></div>`;
-  const q = $("#q");
-  let timer;
-  q.oninput = () => {
-    clearTimeout(timer);
-    timer = setTimeout(async () => {
-      const v = q.value.trim();
-      if (!v) { $("#hits").innerHTML = ""; return; }
-      const hits = await api("/api/search?q=" + encodeURIComponent(v));
-      $("#hits").innerHTML = hits.length ? `<div class="card">${hits.map((h) => `
-        <div class="row hit" data-sym="${esc(h.sym)}"><span class="grow ell"><b>${esc(h.name)}</b></span>
-          <span class="mute">${esc(h.sym)} · ${esc(h.market)}${h.type !== "STOCK" ? " · " + esc(h.type) : ""}</span></div>`).join("")}</div>`
-        : '<div class="card mute">찾는 종목이 없어요</div>';
-      $("#hits").querySelectorAll("[data-sym]").forEach((el) => el.onclick = () => {
-        state.sel = el.dataset.sym; $("#hits").innerHTML = ""; q.value = ""; q.blur(); ticket();
-      });
-    }, 220);
-  };
-  if (state.sel) ticket();
-}
-
-async function ticket() {
-  const box = $("#ticket");
-  box.innerHTML = '<div class="card mute">시세 받는 중…</div>';
-  const t = await api("/api/quote?sym=" + encodeURIComponent(state.sel));
-  const c = t.cost_rule;
-  const walk = (levels, n) => {                       // 서버와 같은 방식으로 호가를 긁어 본 예상치
-    let left = n, amt = 0, got = 0;
-    for (const [p, q] of levels) { const k = Math.min(left, q); got += k; amt += k * p; left -= k; if (!left) break; }
-    return { got, amt };
-  };
-  const ask1 = t.asks[0] ? t.asks[0][0] : t.last || 0;
-  const bookRows = () => {
-    const a = t.asks.slice(0, 5).reverse(), b = t.bids.slice(0, 5);
-    const row = ([p, q], side) => `<div class="row num" style="font-size:13px;padding:2px 0">
-      <span class="grow ${side === "a" ? "down" : "up"}">${p.toLocaleString()}</span><span class="mute">${q.toLocaleString()}</span></div>`;
-    return a.map((x) => row(x, "a")).join("") + '<div style="border-top:1px solid var(--line);margin:4px 0"></div>' + b.map((x) => row(x, "b")).join("");
-  };
-  box.innerHTML = `
-    <div class="card">
-      <div class="row"><div class="grow"><div class="ell"><b style="font-size:17px">${esc(t.name)}</b></div>
-        <div class="mute">${esc(t.sym)} · ${esc(t.market)}</div></div>
-        <span class="pill ${t.open ? "on" : ""}">${t.open ? "거래 가능" : "장 닫힘"}</span></div>
-      <div class="big num" style="margin-top:8px">${px(t.last)}</div>
-      ${t.prev ? `<div class="num ${cls(t.last - t.prev)}" style="font-size:14px">${pct((t.last / t.prev - 1) * 100)} · 상한 ${t.upper.toLocaleString()} · 하한 ${t.lower.toLocaleString()}</div>` : ""}
-      <div class="mute num" style="margin-top:6px">보유 ${t.held.toLocaleString()}주 · 현금 ${man(t.cash)}원</div>
-      ${t.open ? "" : `<div class="mute" style="margin-top:6px">${esc(t.why)}</div>`}
-      ${t.close_d ? `<div class="mute" style="margin-top:6px">휴장 중 임시: ${esc(t.close_d)} 종가 ${(t.last || 0).toLocaleString()}원에 체결</div>` : ""}
-    </div>
-    ${t.asks.length || t.bids.length ? `<div class="card"><div class="row mute" style="font-size:12px;margin-bottom:4px"><span class="grow">호가 (위 매도, 아래 매수)</span><span>잔량</span></div>${bookRows()}</div>` : ""}
-    <div class="card">
-      <input id="qty" type="number" inputmode="numeric" min="1" placeholder="수량 (주)">
-      <div class="row" style="margin-top:8px">
-        ${[10, 25, 50, 100].map((p) => `<button class="btn-ghost" data-p="${p}">${p === 100 ? "최대" : p + "%"}</button>`).join("")}
-        ${t.held ? `<button class="btn-ghost" data-all="1">전부</button>` : ""}
-      </div>
-      <div class="mute" style="font-size:12px;margin:6px 2px 0">비율은 현금 기준 매수 수량${t.held ? " · 전부는 보유 주식 전량" : ""}</div>
-      <div id="est" class="mute num" style="margin:10px 2px">수량을 넣으면 예상 금액이 나와요</div>
-      <input id="memo" placeholder="한 줄 이유 (단톡방에 같이 올라가요, 선택)" maxlength="200">
-      <div class="row" style="margin-top:12px">
-        <button class="btn-buy" id="buy" ${t.open ? "" : "disabled"}>매수</button>
-        <button class="btn-sell" id="sell" ${t.open && t.held ? "" : "disabled"}>매도</button>
-      </div>
-      <div class="mute" style="margin-top:10px;font-size:12px">호가대로 체결 (10단계까지, 모자라면 있는 만큼만) ·
-        수수료 ${(c.fee * 100).toFixed(3)}% · 매도세 ${(c.tax * 100).toFixed(2)}% · 평일 08:00부터 20:00 (동시호가 08:50부터 09:00·15:20부터 15:30 제외)</div>
-    </div>`;
-  const qty = $("#qty");
-  const est = () => {
-    const n = parseInt(qty.value) || 0;
-    if (!n) return $("#est").textContent = "수량을 넣으면 예상 금액이 나와요";
-    const b = walk(t.asks, n), s = walk(t.bids, Math.min(n, t.held));
-    let txt = b.got ? `매수 예상 평균 ${won(b.amt / b.got)}, ${won(b.amt)}` + (b.got < n ? ` (호가에 ${b.got.toLocaleString()}주뿐)` : "") : "";
-    if (t.held && s.got) txt += (txt ? " / " : "") + `매도 예상 평균 ${won(s.amt / s.got)}`;
-    $("#est").textContent = txt || "호가가 비어 있어요";
-  };
-  qty.oninput = est;
-  box.querySelectorAll("[data-p]").forEach((b) => b.onclick = () => {
-    const p = +b.dataset.p / 100;
-    qty.value = ask1 ? Math.floor(t.cash * p / (ask1 * (1 + c.fee))) : 0;
-    est();
-  });
-  const all = box.querySelector("[data-all]");
-  if (all) all.onclick = () => { qty.value = t.held; est(); };
-  const send = async (side) => {
-    const n = parseInt(qty.value) || 0;
-    if (n <= 0) return toast("수량을 넣어 주세요");
-    const label = `${t.name} ${n.toLocaleString()}주 ${side === "buy" ? "매수" : "매도"}`;
-    const ok = TG && TG.initData ? await new Promise((res) => TG.showConfirm(label + " 할까요?", res))
-      : qs.get("dev") ? true : confirm(label + " 할까요?");
-    if (!ok) return;
-    try {
-      const r = await api("/api/order", { sym: t.sym, side, qty: n, memo: $("#memo").value });
-      haptic("success");
-      toast(`${side === "buy" ? "매수" : "매도"} 체결 평균 ${px(Math.round(r.price))} × ${r.qty.toLocaleString()}주`
-        + (r.qty < r.asked ? ` (요청 ${r.asked.toLocaleString()}주 중)` : "") + (r.pnl != null ? ` · 손익 ${man(r.pnl)}원` : ""));
-      ticket();
-    } catch (e) { haptic("error"); toast(e.message); }
-  };
-  $("#buy").onclick = () => send("buy");
-  $("#sell").onclick = () => send("sell");
 }
 
 async function showFeed() {
@@ -294,14 +186,14 @@ async function showJoin(name) {
   };
 }
 
-const screens = { board: showBoard, me: showMe, trade: showTrade, feed: showFeed };
+const screens = { board: showBoard, me: showMe, feed: showFeed };
 async function go(tab) {
   state.tab = tab;
   document.querySelectorAll("nav button").forEach((b) => b.classList.toggle("on", b.dataset.tab === tab));
   window.scrollTo(0, 0);
   try { await screens[tab](); } catch (e) { view.innerHTML = `<div class="card center mute">${esc(e.message)}</div>`; }
 }
-document.querySelectorAll("nav button").forEach((b) => b.onclick = () => { if (b.dataset.tab !== "trade") state.sel = null; go(b.dataset.tab); });
+document.querySelectorAll("nav button").forEach((b) => b.onclick = () => go(b.dataset.tab));
 
 async function boot() {
   try {
