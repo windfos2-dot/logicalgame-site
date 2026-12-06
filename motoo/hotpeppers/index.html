@@ -72,6 +72,13 @@
     max-width: 90%; text-align: center; }
   .toast.show { opacity: .94; }
   .memo { margin-top: 4px; font-size: 14px; background: var(--bg2); border-radius: 10px; padding: 7px 10px; }
+  .portfolio-toggle { width: 100%; padding: 0; background: none; color: var(--fg); text-align: left; font-weight: 400; }
+  .portfolio-toggle:focus-visible { outline: 2px solid var(--accent); outline-offset: 5px; }
+  .fee-overlay { position: fixed; inset: 0; z-index: 60; background: rgba(0,0,0,.5); display: grid; place-items: center; padding: 20px; }
+  .fee-dialog { width: min(100%, 360px); margin: 0; padding: 24px; }
+  .fee-dialog h2 { margin: 0 0 14px; color: var(--fg); font-size: 20px; }
+  .fee-dialog p { margin: 10px 0; }
+  .fee-dialog .btn-main { margin-top: 20px; }
 </style>
 </head>
 <body>
@@ -85,26 +92,32 @@
 <script>
 const TG = window.Telegram && Telegram.WebApp;
 // logicalgame.cloud 에서 열리면 데이터는 맥미니 퍼널에서, 서버가 직접 줄 때는 같은 곳에서
-const API = location.hostname.endsWith("logicalgame.cloud") ? "https://macmini.tailb4953f.ts.net/motoo" : "";
+const API = location.hostname === "logicalgame.cloud" || location.hostname.endsWith(".logicalgame.cloud")
+  ? "https://macmini.tailb4953f.ts.net/motoo" : (location.pathname.startsWith("/motoo/") ? "/motoo" : "");
 const qs = new URLSearchParams(location.search);
 const INIT = (TG && TG.initData) || (qs.get("dev") ? `dev:${qs.get("dev")}:${encodeURIComponent(qs.get("name") || "")}` : "");
 if (TG) { TG.ready(); TG.expand(); }
 
 const $ = (s) => document.querySelector(s);
 const view = $("#view");
-const state = { tab: "board", me: null, sel: null, open: new Set() };
+const state = { tab: "board", me: null, sel: null, open: new Set(), portfolios: new Map(), pending: new Map(), busy: new Set(), rows: [] };
 
 async function api(path, body) {
-  let r;
+  let r, j;
+  const controller = new AbortController(), timer = setTimeout(() => controller.abort(), 30000);
   try {
     r = await fetch(API + path, {
       method: body ? "POST" : "GET",
       headers: { "X-Init-Data": INIT, ...(body ? { "Content-Type": "application/json" } : {}) },
       body: body ? JSON.stringify(body) : undefined,
+      signal: controller.signal,
     });
-  } catch (e) { throw new Error("서버에 연결이 안 돼요. 잠시 뒤 다시 열어 주세요"); }
-  const j = await r.json().catch(() => ({}));
-  if (!r.ok) throw new Error(j.detail || `오류 ${r.status}`);
+    j = await r.json();
+  } catch (e) {
+    const error = new Error("서버에 연결하지 못했어요. 연결을 확인하고 다시 시도해 주세요.");
+    error.network = true; throw error;
+  } finally { clearTimeout(timer); }
+  if (!r.ok) { const error = new Error(typeof j.detail === "string" ? j.detail : `오류 ${r.status}`); error.status = r.status; throw error; }
   return j;
 }
 
@@ -241,29 +254,104 @@ function toast(msg) {
 
 // ── 화면 ──────────────────────────────────────────
 async function showBoard() {
+  state.open.clear(); state.portfolios.clear();
+  await refreshBoard();
+}
+
+async function refreshBoard() {
   const rows = await api("/api/board");
+  state.rows = rows;
+  const mine = rows.find((r) => r.id === state.me.id);
+  if (mine) state.me = { ...state.me, ...mine };
+  if (state.tab === "board") renderBoard();
+}
+
+function portfolioDetails(p) {
+  if (!p) return "";
+  return `${p.positions.length ? p.positions.map((pos) => `
+    <div class="row mute" style="padding:3px 0"><span class="grow ell">${esc(pos.name)}</span>
+      <span class="num">${man(pos.value)}</span><span class="num ${cls(pos.pnl_pct)}" style="width:62px;text-align:right">${pct(pos.pnl_pct)}</span></div>`).join("")
+    : '<div class="mute">전부 현금</div>'}
+    <div class="row mute" style="padding:3px 0"><span class="grow">현금</span><span class="num">${man(p.cash)}원</span><span style="width:62px"></span></div>`;
+}
+
+function pendingView(id, value) {
+  const key = `portfolio-view:${state.me.id}:${id}`;
+  if (value === null) { state.pending.delete(id); try { sessionStorage.removeItem(key); } catch (_) {} return null; }
+  if (value) { state.pending.set(id, value); try { sessionStorage.setItem(key, value); } catch (_) {} return value; }
+  try { return state.pending.get(id) || sessionStorage.getItem(key); } catch (_) { return state.pending.get(id); }
+}
+
+function renderBoard() {
+  const rows = state.rows;
   view.innerHTML = `<h2>리그 순위 · 시작 ${man(state.start)}원</h2><div class="card list">${rows.map((r, i) => `
     <div class="${state.open.has(r.id) ? "open" : ""}" data-uid="${r.id}">
       <div class="row">
         <div class="rank">${i + 1}</div>${avatar(r)}
-        <div class="grow"><div class="ell"><b>${esc(r.name)}</b>${r.id === state.me.id ? ' <span class="pill">나</span>' : ""}</div>
-          <div class="mute num ell">${man(r.total)} · 현금 ${man(r.cash)}</div></div>
+        <button class="grow portfolio-toggle" data-portfolio="${r.id}" aria-expanded="${state.open.has(r.id)}" ${state.busy.has(r.id) ? "disabled" : ""}>
+          <div class="ell"><b>${esc(r.name)}</b>${r.id === state.me.id ? ' <span class="pill">나</span>' : ""}</div>
+          <div class="mute num ell">총자산 ${man(r.total)}원</div>
+          <div class="mute" style="font-size:12px;margin-top:3px">${state.busy.has(r.id) ? "열람 확인 중…" : state.open.has(r.id) ? "포트 닫기" : r.id === state.me.id ? "내 포트 보기 · 무료" : pendingView(r.id) ? "이전 열람 결과 다시 확인" : "🔒 포트 보기 · 100만 원"}</div></button>
         <div class="num ${cls(r.multiple - 1)}" style="text-align:right"><b>${r.multiple.toFixed(3)}배</b>
           <div style="font-size:13px">${pct((r.multiple - 1) * 100)}</div></div>
       </div>
-      <div class="pos">${r.positions.length ? r.positions.map((p) => `
-        <div class="row mute" style="padding:3px 0"><span class="grow ell">${esc(p.name)}</span>
-          <span class="num">${man(p.value)}</span><span class="num ${cls(p.pnl_pct)}" style="width:62px;text-align:right">${pct(p.pnl_pct)}</span></div>`).join("")
-        : '<div class="mute">전부 현금</div>'}
-        ${r.positions.length ? `<div class="row mute" style="padding:3px 0"><span class="grow">현금</span><span class="num">${man(r.cash)}</span><span style="width:62px"></span></div>` : ""}</div>
+      <div class="pos">${portfolioDetails(r.id === state.me.id ? r : state.portfolios.get(r.id))}
+        ${r.id !== state.me.id && state.portfolios.has(r.id) ? '<div class="mute" style="font-size:12px;margin-top:8px">열람 시점의 포트예요. 닫았다 다시 열면 100만 원이 차감돼요.</div>' : ""}</div>
     </div>`).join("")}</div>
-    <div class="mute" style="padding:0 4px">이름을 누르면 보유 종목, 사진을 누르면 셀카가 크게 보여요.</div>`;
+    <div class="mute" style="padding:0 4px">남의 포트는 열 때마다 가상현금 100만 원이 지출돼요. 총자산·수익률에도 반영되며, 내 포트와 순위 확인은 무료예요.</div>`;
   view.querySelectorAll("[data-zoom]").forEach((el) => el.onclick = (e) => {
     e.stopPropagation(); const r = rows.find((x) => x.id === +el.dataset.zoom); zoom(r.selfie, r.name);
   });
-  view.querySelectorAll("[data-uid]").forEach((el) => el.onclick = () => {
-    const id = +el.dataset.uid; state.open.has(id) ? state.open.delete(id) : state.open.add(id); el.classList.toggle("open");
+  view.querySelectorAll("[data-portfolio]").forEach((el) => el.onclick = () => openPortfolio(+el.dataset.portfolio));
+}
+
+function confirmPortfolio(r, retry) {
+  return new Promise((resolve) => {
+    const overlay = document.createElement("div"); overlay.className = "fee-overlay";
+    const enough = retry || state.me.cash >= 1000000;
+    overlay.innerHTML = `<section class="card fee-dialog" role="dialog" aria-modal="true" aria-labelledby="fee-title">
+      <h2 id="fee-title">${esc(r.name)} 님 포트 열람</h2>
+      ${retry ? '<p>이전 열람 요청의 결과를 다시 확인해요. 같은 요청에는 중복으로 차감하지 않아요.</p>' : '<p>가상현금 <b>100만 원</b>을 지출해요.<br>총자산과 수익률에도 반영돼요.</p>'}
+      <p class="mute num">내 현금 ${won(state.me.cash)}${!retry && enough ? `<br>열람 후 ${won(state.me.cash - 1000000)}` : ""}</p>
+      ${!enough ? '<p class="up">열람하려면 현금 100만 원이 필요해요.</p>' : ""}
+      <button class="btn-main" id="fee-confirm" ${enough ? "" : "disabled"}>${retry ? "열람 결과 다시 확인" : "100만 원 내고 열기"}</button>
+      <button class="btn-sub" id="fee-cancel">취소</button></section>`;
+    const done = (yes) => { document.removeEventListener("keydown", onKey); overlay.remove(); resolve(yes); };
+    const onKey = (event) => { if (event.key === "Escape") done(false); };
+    overlay.querySelector("#fee-confirm").onclick = () => done(true);
+    overlay.querySelector("#fee-cancel").onclick = () => done(false);
+    overlay.onclick = (event) => { if (event.target === overlay) done(false); };
+    document.addEventListener("keydown", onKey); document.body.appendChild(overlay);
+    overlay.querySelector(enough ? "#fee-confirm" : "#fee-cancel").focus();
   });
+}
+
+async function openPortfolio(id) {
+  if (state.busy.has(id)) return;
+  if (state.open.has(id)) { state.open.delete(id); state.portfolios.delete(id); renderBoard(); return; }
+  if (id === state.me.id) { state.open.add(id); renderBoard(); return; }
+  const row = state.rows.find((r) => r.id === id); if (!row) return;
+  state.busy.add(id);
+  const previous = pendingView(id);
+  if (!await confirmPortfolio(row, !!previous)) { state.busy.delete(id); return; }
+  const requestId = previous || pendingView(id, crypto.randomUUID());
+  renderBoard();
+  try {
+    const result = await api(`/api/portfolio/${id}/view`, { request_id: requestId });
+    if (result.request_id !== requestId || result.portfolio?.id !== id || !Array.isArray(result.portfolio?.positions)
+        || !Number.isFinite(result.cash_left) || !Number.isFinite(result.portfolio?.cash) || result.fee !== 1000000) {
+      const error = new Error("열람 결과를 확인하지 못했어요."); error.network = true; throw error;
+    }
+    pendingView(id, null); state.portfolios.set(id, result.portfolio); state.open.add(id);
+    state.me.cash = result.cash_left;
+    toast(result.replayed ? "이전 열람 결과를 불러왔어요. 추가 차감은 없어요." : "포트 열람 비용 100만 원이 지출됐어요.");
+  } catch (e) {
+    if (e.status && e.status < 500) pendingView(id, null);
+    toast(e.network || e.status >= 500 ? "열람 결과를 확인하지 못했어요. 다시 누르면 중복 차감 없이 확인해요." : e.message);
+    state.busy.delete(id); if (state.tab === "board") renderBoard(); return;
+  }
+  state.busy.delete(id);
+  try { await refreshBoard(); } catch (_) { if (state.tab === "board") renderBoard(); toast("포트는 열렸어요. 최신 순위는 다시 연결되면 확인해 주세요."); }
 }
 
 async function showMe() {
@@ -312,6 +400,7 @@ async function showJoin(name) {
 
 const screens = { board: showBoard, me: showMe, feed: showFeed };
 async function go(tab) {
+  if (state.busy.size) return toast("포트 열람 확인이 끝나면 이동할 수 있어요.");
   state.tab = tab;
   document.querySelectorAll("nav button").forEach((b) => b.classList.toggle("on", b.dataset.tab === tab));
   window.scrollTo(0, 0);
@@ -329,7 +418,8 @@ async function boot() {
     go(state.tab);
   } catch (e) {
     view.innerHTML = `<div class="card center"><div class="big">📈</div><p>${esc(e.message)}</p>
-      <p class="mute">텔레그램 봇에서 "리그 열기" 버튼으로 들어와 주세요.</p></div>`;
+      ${e.network || e.status >= 500 ? '<button class="btn-main" id="retry-boot">다시 연결</button>' : '<p class="mute">텔레그램 봇에서 "리그 열기" 버튼으로 다시 들어와 주세요.</p>'}</div>`;
+    const retry = $("#retry-boot"); if (retry) retry.onclick = () => { retry.disabled = true; retry.textContent = "연결 중…"; boot(); };
   }
 }
 boot();
