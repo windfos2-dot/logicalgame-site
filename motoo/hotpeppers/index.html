@@ -219,6 +219,7 @@ async function ticket() {
       ${t.prev ? `<div class="num ${cls(t.last - t.prev)}" style="font-size:14px">${pct((t.last / t.prev - 1) * 100)} · 상한 ${t.upper.toLocaleString()} · 하한 ${t.lower.toLocaleString()}</div>` : ""}
       <div class="mute num" style="margin-top:6px">보유 ${t.held.toLocaleString()}주 · 현금 ${man(t.cash)}원</div>
       ${t.open ? "" : `<div class="mute" style="margin-top:6px">${esc(t.why)}</div>`}
+      ${t.close_d ? `<div class="mute" style="margin-top:6px">휴장 중 임시: ${esc(t.close_d)} 종가 ${(t.last || 0).toLocaleString()}원에 체결</div>` : ""}
     </div>
     ${t.asks.length || t.bids.length ? `<div class="card"><div class="row mute" style="font-size:12px;margin-bottom:4px"><span class="grow">호가 (위 매도, 아래 매수)</span><span>잔량</span></div>${bookRows()}</div>` : ""}
     <div class="card">
