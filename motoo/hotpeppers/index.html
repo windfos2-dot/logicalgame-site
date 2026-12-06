@@ -91,9 +91,9 @@
 <div class="toast" id="toast"></div>
 <script>
 const TG = window.Telegram && Telegram.WebApp;
-// logicalgame.cloud 에서 열리면 데이터는 맥미니 퍼널에서, 서버가 직접 줄 때는 같은 곳에서
+// 웹 미니앱은 공용 중계로 연결한다(Tailscale 사설망/iframe 접근 차단 방지).
 const API = location.hostname === "logicalgame.cloud" || location.hostname.endsWith(".logicalgame.cloud")
-  ? "https://macmini.tailb4953f.ts.net/motoo" : (location.pathname.startsWith("/motoo/") ? "/motoo" : "");
+  ? "https://hotpeppers-motoo-api.noble-otter-6469.chatgpt.site" : (location.pathname.startsWith("/motoo/") ? "/motoo" : "");
 const qs = new URLSearchParams(location.search);
 const INIT = (TG && TG.initData) || (qs.get("dev") ? `dev:${qs.get("dev")}:${encodeURIComponent(qs.get("name") || "")}` : "");
 if (TG) { TG.ready(); TG.expand(); }
