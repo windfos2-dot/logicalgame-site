@@ -86,11 +86,14 @@ const view = $("#view");
 const state = { tab: "board", me: null, sel: null, open: new Set() };
 
 async function api(path, body) {
-  const r = await fetch(API + path, {
-    method: body ? "POST" : "GET",
-    headers: { "X-Init-Data": INIT, ...(body ? { "Content-Type": "application/json" } : {}) },
-    body: body ? JSON.stringify(body) : undefined,
-  });
+  let r;
+  try {
+    r = await fetch(API + path, {
+      method: body ? "POST" : "GET",
+      headers: { "X-Init-Data": INIT, ...(body ? { "Content-Type": "application/json" } : {}) },
+      body: body ? JSON.stringify(body) : undefined,
+    });
+  } catch (e) { throw new Error("서버에 연결이 안 돼요. 잠시 뒤 다시 열어 주세요"); }
   const j = await r.json().catch(() => ({}));
   if (!r.ok) throw new Error(j.detail || `오류 ${r.status}`);
   return j;
