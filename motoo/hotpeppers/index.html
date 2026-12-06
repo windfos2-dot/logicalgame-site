@@ -234,7 +234,7 @@ async function ticket() {
         <button class="btn-sell" id="sell" ${t.open && t.held ? "" : "disabled"}>매도</button>
       </div>
       <div class="mute" style="margin-top:10px;font-size:12px">호가대로 체결 (10단계까지, 모자라면 있는 만큼만) ·
-        수수료 ${(c.fee * 100).toFixed(3)}% · 매도세 ${(c.tax * 100).toFixed(2)}% · 평일 09:00부터 15:20</div>
+        수수료 ${(c.fee * 100).toFixed(3)}% · 매도세 ${(c.tax * 100).toFixed(2)}% · 평일 08:00부터 20:00 (동시호가 08:50부터 09:00·15:20부터 15:30 제외)</div>
     </div>`;
   const qty = $("#qty");
   const est = () => {
