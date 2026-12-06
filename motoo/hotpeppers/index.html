@@ -131,7 +131,7 @@ async function showBoard() {
       <div class="row">
         <div class="rank">${i + 1}</div>${avatar(r)}
         <div class="grow"><div class="ell"><b>${esc(r.name)}</b>${r.id === state.me.id ? ' <span class="pill">나</span>' : ""}</div>
-          <div class="mute num">${man(r.total)}원 · 현금 ${man(r.cash)} · 주식 ${Math.round(r.stock / r.total * 100)}%</div></div>
+          <div class="mute num ell">${man(r.total)} · 현금 ${man(r.cash)}</div></div>
         <div class="num ${cls(r.multiple - 1)}" style="text-align:right"><b>${r.multiple.toFixed(3)}배</b>
           <div style="font-size:13px">${pct((r.multiple - 1) * 100)}</div></div>
       </div>
