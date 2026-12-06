@@ -146,30 +146,92 @@ function squareJpeg(file) {
   });
 }
 
+// 사진 정보(EXIF)의 찍은 시각. 없으면 null
+async function exifDate(file) {
+  try {
+    const b = new DataView(await file.slice(0, 256 * 1024).arrayBuffer());
+    if (b.getUint16(0) !== 0xFFD8) return null;
+    let o = 2;
+    while (o < b.byteLength - 10) {
+      const m = b.getUint16(o), len = b.getUint16(o + 2);
+      if (m === 0xFFE1 && b.getUint32(o + 4) === 0x45786966) {
+        const t = o + 10, le = b.getUint16(t) === 0x4949;
+        const u16 = (p) => b.getUint16(t + p, le), u32 = (p) => b.getUint32(t + p, le);
+        const find = (p, tags) => { const n = u16(p); for (let i = 0; i < n; i++) { const e = p + 2 + i * 12; if (tags.includes(u16(e))) return u32(e + 8); } return null; };
+        const str = (off) => { let s = ""; for (let i = 0; i < 19; i++) s += String.fromCharCode(b.getUint8(t + off + i)); return s; };
+        const ifd0 = u32(4), ex = find(ifd0, [0x8769]);
+        let off = ex != null ? find(ex, [0x9003, 0x9004]) : null;
+        if (off == null) off = find(ifd0, [0x0132]);
+        if (off == null) return null;
+        const d = str(off).match(/(\d{4}):(\d\d):(\d\d) (\d\d):(\d\d):(\d\d)/);
+        return d ? new Date(+d[1], d[2] - 1, +d[3], +d[4], +d[5], +d[6]) : null;
+      }
+      if ((m & 0xFF00) !== 0xFF00) break;
+      o += 2 + len;
+    }
+  } catch (e) {}
+  return null;
+}
+const FRESH_MS = 10 * 60 * 1000;   // 카메라를 못 여는 폰: 10분 안에 찍은 사진만
+
+let stream = null;
+function stopCam() { if (stream) { stream.getTracks().forEach((t) => t.stop()); stream = null; } }
+
 async function showSelfie(again) {
   $("#nav").hidden = true;
   let shot = null;
   view.innerHTML = `<div class="card center">
     <p style="font-size:18px"><b>${again ? "셀카 다시 찍기" : "셀카 인증하고 시작해요 📸"}</b></p>
-    <p class="mute">${again ? "순위 옆에 걸릴 사진이에요." : "순위 옆에 얼굴이 걸려요. 셀카 안 올리면 게임 시작 못 해요 ㅋ"}</p>
+    <p class="mute" id="sub">${again ? "순위 옆에 걸릴 사진이에요." : "순위 옆에 얼굴이 걸려요. 셀카 안 올리면 게임 시작 못 해요 ㅋ"}</p>
     <div class="shot" id="shot">🤳</div>
     <button class="btn-main" id="up" style="display:none">이 사진으로 시작</button>
-    <label class="btn-main" for="cam" id="camlbl">카메라로 찍기</label>
+    <button class="btn-main" id="snap">카메라 켜기</button>
+    <label class="btn-main" for="cam" id="camlbl" style="display:none">카메라로 찍기</label>
     <input id="cam" type="file" accept="image/*" capture="user" hidden>
-    ${again ? '<button class="btn-sub" id="back">그대로 두기</button>' : ""}</div>`;
-  $("#cam").onchange = async (e) => {
-    const f = e.target.files[0]; if (!f) return;
-    try { shot = await squareJpeg(f); } catch (err) { return toast(err.message); }
+    ${again ? '<button class="btn-sub" id="back">그대로 두기</button>' : ""}
+    <p class="mute" style="font-size:12px;margin-top:10px">갤러리 사진은 안 돼요. 지금 바로 찍은 얼굴만 받아요.</p></div>`;
+  const ready = (url) => {
+    shot = url; stopCam();
     $("#shot").outerHTML = `<img class="shot" id="shot" src="${shot}">`;
-    $("#camlbl").textContent = "다시 찍기"; $("#camlbl").className = "btn-sub";
     $("#up").style.display = "block"; $("#up").textContent = again ? "이 사진으로 바꾸기" : "이 사진으로 시작";
   };
+  // 1) 미니앱 안에서 앞카메라를 바로 띄운다: 파일 고르는 창이 없으니 갤러리 사진은 못 올린다
+  async function live() {
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "user", width: { ideal: 960 }, height: { ideal: 960 } }, audio: false });
+    } catch (e) { return fallback(); }
+    $("#shot").outerHTML = `<video class="shot" id="shot" autoplay playsinline muted style="transform:scaleX(-1)"></video>`;
+    const v = $("#shot"); v.srcObject = stream; await v.play().catch(() => {});
+    $("#up").style.display = "none";
+    $("#snap").textContent = "📸 찰칵"; $("#snap").className = "btn-main";
+    $("#snap").onclick = () => {
+      if (!v.videoWidth) return toast("카메라가 아직 준비 중이에요");
+      const s = Math.min(v.videoWidth, v.videoHeight), c = document.createElement("canvas");
+      c.width = c.height = 400;
+      const g = c.getContext("2d"); g.translate(400, 0); g.scale(-1, 1);   // 거울처럼 보이던 그대로 저장
+      g.drawImage(v, (v.videoWidth - s) / 2, (v.videoHeight - s) / 2, s, s, 0, 0, 400, 400);
+      ready(c.toDataURL("image/jpeg", 0.82));
+      $("#snap").textContent = "다시 찍기"; $("#snap").className = "btn-sub"; $("#snap").onclick = live;
+    };
+  }
+  // 2) 카메라를 못 여는 폰만: 사진 고르기를 열되, 10분 안에 찍은 사진만
+  function fallback() {
+    $("#snap").style.display = "none"; $("#camlbl").style.display = "block";
+    $("#cam").onchange = async (e) => {
+      const f = e.target.files[0]; e.target.value = ""; if (!f) return;
+      const d = await exifDate(f), t = d ? d.getTime() : f.lastModified;
+      if (!t || Math.abs(Date.now() - t) > FRESH_MS) return toast("갤러리 사진은 안 돼요. 지금 바로 찍어 주세요 📸");
+      try { ready(await squareJpeg(f)); } catch (err) { return toast(err.message); }
+      $("#camlbl").textContent = "다시 찍기"; $("#camlbl").className = "btn-sub";
+    };
+  }
+  if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia) { $("#snap").onclick = live; live(); } else fallback();
   $("#up").onclick = async () => {
     $("#up").disabled = true;
     try { await api("/api/selfie", { img: shot }); toast("셀카 올렸어요"); state.tab = again ? "me" : "board"; boot(); }
     catch (err) { toast(err.message); $("#up").disabled = false; }
   };
-  if (again) $("#back").onclick = () => { $("#nav").hidden = false; go("me"); };
+  if (again) $("#back").onclick = () => { stopCam(); $("#nav").hidden = false; go("me"); };
 }
 
 function toast(msg) {
