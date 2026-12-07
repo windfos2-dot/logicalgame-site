@@ -86,7 +86,6 @@
 <nav id="nav" hidden>
   <button data-tab="board" class="on"><b>🏆</b>순위</button>
   <button data-tab="me"><b>💼</b>내 계좌</button>
-  <button data-tab="feed"><b>💬</b>소식</button>
 </nav>
 <div class="toast" id="toast"></div>
 <script>
@@ -378,17 +377,6 @@ async function showMe() {
   $("#reshot").onclick = () => showSelfie(true);
 }
 
-async function showFeed() {
-  const rows = await api("/api/feed");
-  view.innerHTML = `<h2>친구들 거래</h2><div class="card list">${rows.length ? rows.map((r) => `
-    <div>
-      <div class="row"><span class="grow ell"><b>${esc(r.name)}</b> <span class="${r.side === "buy" ? "up" : "down"}">${r.side === "buy" ? "매수" : "매도"}</span>
-        ${esc(r.sym_name)}</span><span class="mute">${ago(r.ts)}</span></div>
-      <div class="mute num">${r.qty.toLocaleString()}주 × 평균 ${px(Math.round(r.price))} = ${man(r.krw)}원${r.pnl != null ? ` · <span class="${cls(r.pnl)}">손익 ${man(r.pnl)}원</span>` : ""}</div>
-      ${r.memo ? `<div class="memo">${esc(r.memo)}</div>` : ""}
-    </div>`).join("") : '<div class="mute">아직 거래가 없어요</div>'}</div>`;
-}
-
 async function showJoin(name) {
   view.innerHTML = `<div class="card center"><div class="big">👋</div><p><b>${esc(name)}</b> 님, 핫페퍼즈 모투대회예요.</p>
     <p class="mute">비밀번호를 넣으면 시작 자금 1억 원을 받고 바로 들어가요.</p>
@@ -398,7 +386,7 @@ async function showJoin(name) {
   };
 }
 
-const screens = { board: showBoard, me: showMe, feed: showFeed };
+const screens = { board: showBoard, me: showMe };
 async function go(tab) {
   if (state.busy.size) return toast("포트 열람 확인이 끝나면 이동할 수 있어요.");
   state.tab = tab;
