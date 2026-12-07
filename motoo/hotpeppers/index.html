@@ -290,14 +290,14 @@ function renderBoard() {
         <button class="grow portfolio-toggle" data-portfolio="${r.id}" aria-expanded="${state.open.has(r.id)}" ${state.busy.has(r.id) ? "disabled" : ""}>
           <div class="ell"><b>${esc(r.name)}</b>${r.id === state.me.id ? ' <span class="pill">나</span>' : ""}</div>
           <div class="mute num ell">총자산 ${man(r.total)}원</div>
-          <div class="mute" style="font-size:12px;margin-top:3px">${state.busy.has(r.id) ? "열람 확인 중…" : state.open.has(r.id) ? "포트 닫기" : r.id === state.me.id ? "내 포트 보기 · 무료" : pendingView(r.id) ? "이전 열람 결과 다시 확인" : "🔒 포트 보기 · 100만 원"}</div></button>
+          <div class="mute" style="font-size:12px;margin-top:3px">${state.busy.has(r.id) ? "열람 확인 중…" : state.open.has(r.id) ? "포트 닫기" : r.id === state.me.id ? "내 포트 보기 · 무료" : pendingView(r.id) ? "이전 열람 결과 다시 확인" : `🔒 포트 보기 · ${won(r.portfolio_view_fee)}`}</div></button>
         <div class="num ${cls(r.multiple - 1)}" style="text-align:right"><b>${r.multiple.toFixed(3)}배</b>
           <div style="font-size:13px">${pct((r.multiple - 1) * 100)}</div></div>
       </div>
       <div class="pos">${portfolioDetails(r.id === state.me.id ? r : state.portfolios.get(r.id))}
-        ${r.id !== state.me.id && state.portfolios.has(r.id) ? '<div class="mute" style="font-size:12px;margin-top:8px">열람 시점의 포트예요. 닫았다 다시 열면 100만 원이 차감돼요.</div>' : ""}</div>
+        ${r.id !== state.me.id && state.portfolios.has(r.id) ? '<div class="mute" style="font-size:12px;margin-top:8px">열람 시점의 포트예요. 닫았다 다시 열면 현재 열람료가 차감돼요.</div>' : ""}</div>
     </div>`).join("")}</div>
-    <div class="mute" style="padding:0 4px">남의 포트는 열 때마다 가상현금 100만 원이 지출돼요. 총자산·수익률에도 반영되며, 내 포트와 순위 확인은 무료예요.</div>`;
+    <div class="mute" style="padding:0 4px">남의 포트는 열 때마다 표시된 가상현금이 지출돼요. 총자산·수익률에도 반영되며, 내 포트와 순위 확인은 무료예요.</div>`;
   view.querySelectorAll("[data-zoom]").forEach((el) => el.onclick = (e) => {
     e.stopPropagation(); const r = rows.find((x) => x.id === +el.dataset.zoom); zoom(r.selfie, r.name);
   });
@@ -307,13 +307,14 @@ function renderBoard() {
 function confirmPortfolio(r, retry) {
   return new Promise((resolve) => {
     const overlay = document.createElement("div"); overlay.className = "fee-overlay";
-    const enough = retry || state.me.cash >= 1000000;
+    const fee = r.portfolio_view_fee;
+    const enough = retry || (Number.isSafeInteger(fee) && fee > 0 && state.me.cash >= fee);
     overlay.innerHTML = `<section class="card fee-dialog" role="dialog" aria-modal="true" aria-labelledby="fee-title">
       <h2 id="fee-title">${esc(r.name)} 님 포트 열람</h2>
-      ${retry ? '<p>이전 열람 요청의 결과를 다시 확인해요. 같은 요청에는 중복으로 차감하지 않아요.</p>' : '<p>가상현금 <b>100만 원</b>을 지출해요.<br>총자산과 수익률에도 반영돼요.</p>'}
-      <p class="mute num">내 현금 ${won(state.me.cash)}${!retry && enough ? `<br>열람 후 ${won(state.me.cash - 1000000)}` : ""}</p>
-      ${!enough ? '<p class="up">열람하려면 현금 100만 원이 필요해요.</p>' : ""}
-      <button class="btn-main" id="fee-confirm" ${enough ? "" : "disabled"}>${retry ? "열람 결과 다시 확인" : "100만 원 내고 열기"}</button>
+      ${retry ? '<p>이전 열람 요청의 결과를 다시 확인해요. 같은 요청에는 중복으로 차감하지 않아요.</p>' : `<p>가상현금 <b>${won(fee)}</b>을 지출해요.<br>총자산과 수익률에도 반영돼요.</p>`}
+      <p class="mute num">내 현금 ${won(state.me.cash)}${!retry && enough ? `<br>열람 후 ${won(state.me.cash - fee)}` : ""}</p>
+      ${!enough ? `<p class="up">열람하려면 현금 ${won(fee)}이 필요해요.</p>` : ""}
+      <button class="btn-main" id="fee-confirm" ${enough ? "" : "disabled"}>${retry ? "열람 결과 다시 확인" : `${won(fee)} 내고 열기`}</button>
       <button class="btn-sub" id="fee-cancel">취소</button></section>`;
     const done = (yes) => { document.removeEventListener("keydown", onKey); overlay.remove(); resolve(yes); };
     const onKey = (event) => { if (event.key === "Escape") done(false); };
@@ -333,17 +334,21 @@ async function openPortfolio(id) {
   state.busy.add(id);
   const previous = pendingView(id);
   if (!await confirmPortfolio(row, !!previous)) { state.busy.delete(id); return; }
-  const requestId = previous || pendingView(id, crypto.randomUUID());
+  const [savedId, savedFee] = previous ? previous.split(":") : [];
+  const requestId = savedId || crypto.randomUUID();
+  const expectedFee = previous ? (savedFee === undefined ? null : Number(savedFee)) : row.portfolio_view_fee;
+  if (!previous) pendingView(id, `${requestId}:${expectedFee}`);
   renderBoard();
   try {
-    const result = await api(`/api/portfolio/${id}/view`, { request_id: requestId });
+    const result = await api(`/api/portfolio/${id}/view`, { request_id: requestId, expected_fee: expectedFee });
     if (result.request_id !== requestId || result.portfolio?.id !== id || !Array.isArray(result.portfolio?.positions)
-        || !Number.isFinite(result.cash_left) || !Number.isFinite(result.portfolio?.cash) || result.fee !== 1000000) {
+        || !Number.isFinite(result.cash_left) || !Number.isFinite(result.portfolio?.cash) || !Number.isSafeInteger(result.fee) || result.fee <= 0
+        || (!result.replayed && result.fee !== expectedFee)) {
       const error = new Error("열람 결과를 확인하지 못했어요."); error.network = true; throw error;
     }
     pendingView(id, null); state.portfolios.set(id, result.portfolio); state.open.add(id);
     state.me.cash = result.cash_left;
-    toast(result.replayed ? "이전 열람 결과를 불러왔어요. 추가 차감은 없어요." : "포트 열람 비용 100만 원이 지출됐어요.");
+    toast(result.replayed ? "이전 열람 결과를 불러왔어요. 추가 차감은 없어요." : `포트 열람 비용 ${won(result.fee)}이 지출됐어요.`);
   } catch (e) {
     if (e.status && e.status < 500) pendingView(id, null);
     toast(e.network || e.status >= 500 ? "열람 결과를 확인하지 못했어요. 다시 누르면 중복 차감 없이 확인해요." : e.message);
@@ -356,6 +361,7 @@ async function openPortfolio(id) {
 async function showMe() {
   const { me } = await api("/api/me");
   state.me = me;
+  const turnover = me.weekly_turnover;
   const ret = (me.multiple - 1) * 100;
   view.innerHTML = `
     <div class="card row" style="gap:12px">${me.selfie ? `<img class="selfie" src="${me.selfie}">` : '<div class="selfie">📸</div>'}
@@ -365,6 +371,11 @@ async function showMe() {
       <div class="num ${cls(ret)}">${pct(ret)} · ${me.multiple.toFixed(3)}배</div>
       <div class="row mute num" style="margin-top:10px"><span class="grow">현금 ${man(me.cash)}원</span><span>주식 ${man(me.stock)}원</span></div>
     </div>
+    ${turnover ? `<div class="card"><div class="row"><b class="grow">주간 회전율</b>
+      <b class="num">${turnover.pct.toFixed(2)}% / ${turnover.target_pct}%</b></div>
+      <div class="mute" style="margin-top:6px">${esc(turnover.week_start)} ~ ${esc(turnover.week_end)} · KST</div>
+      <div style="margin-top:6px">${turnover.qualified ? "목표 달성" : `${won(turnover.remaining_krw)} 더 체결하면 달성`}</div>
+      <div class="mute" style="margin-top:6px">수수료 제외 매수·매도 체결금액 합계 ÷ 시작 시드</div></div>` : ""}
     <h2>보유 종목</h2>
     <div class="card list">${me.positions.length ? me.positions.map((p) => `
       <div class="row">
