@@ -446,6 +446,7 @@ function renderCloseReturns(data) {
       + '</span><strong class="num ' + cls(val) + '">' + (Number.isFinite(val) ? pct(val) : '—') + '</strong></button>';
   }).join("");
   view.innerHTML = '<section class="card"><div class="row"><strong class="grow">종가 수익률</strong><span class="mute">KRX 15:30</span></div>'
+    + (data.pending_date ? '<p class="mute" role="status">' + esc(chartDay(data.pending_date)) + ' 종가 집계 중</p>' : '')
     + '<div class="row close-modes"><button class="btn-ghost" data-mode="cumulative" aria-pressed="' + (chartMode==="cumulative")
     + '">누적</button><button class="btn-ghost" data-mode="daily" aria-pressed="' + (chartMode==="daily") + '">전일 대비</button></div>'
     + '<p class="mute">' + (chartMode==="cumulative" ? '대회 시작금 대비 수익률' : '직전 거래일 종가 평가액 대비 수익률') + '</p>'
@@ -457,7 +458,7 @@ function renderCloseReturns(data) {
     + dates.map((d,i) => '<option value="'+esc(d)+'"'+(i===ix?' selected':'')+'>'+esc(d)+'</option>').reverse().join("")
     + '</select></label></section><section class="card"><div class="row"><strong class="grow">참가자</strong><button class="close-reset" id="close-all">전체 보기</button></div>'
     + '<p class="mute">이름을 누르면 해당 참가자의 선만 보여요.</p>' + rows
-    + '<p class="mute">확정 종가는 다음 날부터 표시해요. 15:30 이후 체결·비용은 다음 거래일에 반영돼요. — 는 종가 데이터가 없거나 비교할 전일 값이 없는 경우예요.</p></section>';
+    + '<p class="mute">당일 종가는 거래소 일별 데이터가 들어오는 대로 표시해요. 15:30 이후 체결·비용은 다음 거래일에 반영돼요. — 는 종가 데이터가 없거나 비교할 전일 값이 없는 경우예요.</p></section>';
   $("#close-date").onchange = e => {chartDate=e.target.value;renderCloseReturns(data);$("#close-date").focus();};
   $("#close-all").onclick = () => {selectedSeries=null;renderCloseReturns(data);};
   view.querySelectorAll("[data-mode]").forEach(b => b.onclick = () => {chartMode=b.dataset.mode;renderCloseReturns(data);view.querySelector('[data-mode="'+chartMode+'"]').focus();});
