@@ -79,6 +79,16 @@
   .fee-dialog h2 { margin: 0 0 14px; color: var(--fg); font-size: 20px; }
   .fee-dialog p { margin: 10px 0; }
   .fee-dialog .btn-main { margin-top: 20px; }
+
+  .close-svg { display:block; width:100%; font-size:12px; cursor:crosshair; }
+  .close-svg text { fill:var(--fg); }
+  .close-modes { margin-top:12px; }
+  .close-modes button[aria-pressed="true"] { color:var(--accent-fg); background:var(--accent); }
+  .close-picker select { max-width:55%; color:var(--fg); background:var(--bg2); border:0; border-radius:8px; font:inherit; padding:7px; }
+  .close-member { width:100%; padding:10px 8px; text-align:left; color:var(--fg); background:none; font-size:14px; }
+  .close-member[aria-pressed="true"] { background:var(--bg2); }
+  .close-dot { width:10px; height:10px; border-radius:50%; flex:none; }
+  .close-reset { padding:5px 8px; color:var(--accent); background:var(--bg2); font-size:13px; }
 </style>
 </head>
 <body>
@@ -86,6 +96,7 @@
 <nav id="nav" hidden>
   <button data-tab="board" class="on"><b>🏆</b>순위</button>
   <button data-tab="me"><b>💼</b>내 계좌</button>
+  <button data-tab="returns"><b>📈</b>수익률</button>
 </nav>
 <div class="toast" id="toast"></div>
 <script>
@@ -397,13 +408,95 @@ async function showJoin(name) {
   };
 }
 
-const screens = { board: showBoard, me: showMe };
+
+const chartColors = ["#d2484c","#3071d7","#16806a","#914ec4","#b36a18","#08899c","#d03887","#677619","#6753cb","#247957","#ad503a","#6e7890"];
+const chartDay = (s) => s.slice(5).replace("-", "/");
+let selectedSeries = null, chartMode = "cumulative", chartDate = null;
+function renderCloseReturns(data) {
+  const { dates, members } = data;
+  const visible = selectedSeries == null ? members.map((_, i) => i) : [selectedSeries];
+  const ix = Math.max(0, dates.indexOf(chartDate ?? dates.at(-1)));
+  const vals = visible.flatMap(i => members[i][chartMode]).filter(Number.isFinite);
+  const pad = Math.max(0.15, ((Math.max(0,...vals) - Math.min(0,...vals)) * .12));
+  const hi = Math.max(0,...vals) + pad, lo = Math.min(0,...vals) - pad;
+  const W = 432, H = 184, x0 = 56, x1 = W - 14, y0 = 12, y1 = H - 27;
+  const x = (i) => dates.length === 1 ? (x0+x1)/2 : x0 + (x1-x0)*i/(dates.length-1);
+  const y = v => y1 - (v-lo)*(y1-y0)/(hi-lo);
+  const lab = Array.from(new Set([0,Math.floor((dates.length-1)/2),dates.length-1]));
+  const lines = visible.map(j => {
+    const arr = members[j][chartMode], color = chartColors[j%chartColors.length];
+    let line = "", pen = false;
+    arr.forEach((v, i) => {
+      if (!Number.isFinite(v)) { pen = false; return; }
+      line += (pen ? "L" : "M") + x(i).toFixed(1) + "," + y(v).toFixed(1) + " ";
+      pen = true;
+    });
+    return '<path d="' + line + '" fill="none" stroke="' + color + '" stroke-width="2" vector-effect="non-scaling-stroke"/>'
+     + arr.map((v,i) => Number.isFinite(v) && (i === ix || dates.length <= 10 ||
+            (!Number.isFinite(arr[i-1]) && !Number.isFinite(arr[i+1])))
+          ? '<circle cx="' + x(i) + '" cy="' + y(v) + '" r="' + (i===ix ? 4 : 2) + '" fill="' + color + '"/>' : "").join("");
+  }).join("");
+  const tick = [hi, 0, lo].map(v =>
+    '<line x1="' + x0 + '" x2="' + x1 + '" y1="' + y(v) + '" y2="' + y(v) + '" stroke="var(--mute)" opacity=".28"/>'
+    + '<text x="' + (x0-5) + '" y="' + (y(v)+4) + '" text-anchor="end">' + pct(v) + '</text>').join("");
+  const rows = members.map((m,j) => {
+    const val = m[chartMode][ix], color = chartColors[j%chartColors.length];
+    return '<button type="button" class="close-member row" data-series="' + j + '" aria-pressed="' + (selectedSeries===j)
+      + '"><span class="close-dot" style="background:' + color + '"></span><span class="grow ell">' + esc(m.name)
+      + '</span><strong class="num ' + cls(val) + '">' + (Number.isFinite(val) ? pct(val) : '—') + '</strong></button>';
+  }).join("");
+  view.innerHTML = '<section class="card"><div class="row"><strong class="grow">종가 수익률</strong><span class="mute">KRX 15:30</span></div>'
+    + '<div class="row close-modes"><button class="btn-ghost" data-mode="cumulative" aria-pressed="' + (chartMode==="cumulative")
+    + '">누적</button><button class="btn-ghost" data-mode="daily" aria-pressed="' + (chartMode==="daily") + '">전일 대비</button></div>'
+    + '<p class="mute">' + (chartMode==="cumulative" ? '대회 시작금 대비 수익률' : '직전 거래일 종가 평가액 대비 수익률') + '</p>'
+    + (vals.length ? '<svg id="close-svg" class="close-svg" viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="참가자별 종가 수익률 그래프">'
+      + tick + '<line x1="'+x(ix)+'" x2="'+x(ix)+'" y1="'+y0+'" y2="'+y1+'" stroke="var(--mute)" stroke-dasharray="3 3"/>'
+      + lines + lab.map(i => '<text x="'+x(i)+'" y="'+(H-6)+'" text-anchor="middle">'+chartDay(dates[i])+'</text>').join("") + '</svg>'
+      : '<p class="center mute">이 구간에 확인된 수익률이 없어요.</p>')
+    + '<label class="row close-picker"><span class="grow mute">조회 거래일</span><select id="close-date">'
+    + dates.map((d,i) => '<option value="'+esc(d)+'"'+(i===ix?' selected':'')+'>'+esc(d)+'</option>').reverse().join("")
+    + '</select></label></section><section class="card"><div class="row"><strong class="grow">참가자</strong><button class="close-reset" id="close-all">전체 보기</button></div>'
+    + '<p class="mute">이름을 누르면 해당 참가자의 선만 보여요.</p>' + rows
+    + '<p class="mute">확정 종가는 다음 날부터 표시해요. 15:30 이후 체결·비용은 다음 거래일에 반영돼요. — 는 종가 데이터가 없거나 비교할 전일 값이 없는 경우예요.</p></section>';
+  $("#close-date").onchange = e => {chartDate=e.target.value;renderCloseReturns(data);$("#close-date").focus();};
+  $("#close-all").onclick = () => {selectedSeries=null;renderCloseReturns(data);};
+  view.querySelectorAll("[data-mode]").forEach(b => b.onclick = () => {chartMode=b.dataset.mode;renderCloseReturns(data);view.querySelector('[data-mode="'+chartMode+'"]').focus();});
+  view.querySelectorAll("[data-series]").forEach(b => b.onclick = () => {
+    const j=Number(b.dataset.series);
+    selectedSeries=selectedSeries===j?null:j;
+    renderCloseReturns(data);
+    view.querySelector('[data-series="'+j+'"]').focus();
+  });
+  const svg = $("#close-svg");
+  if (svg) svg.onclick = e => {
+    const box=svg.getBoundingClientRect(), logical=(e.clientX-box.left)*W/box.width;
+    const j=Math.max(0,Math.min(dates.length-1,Math.round((logical-x0)/(x1-x0)*(dates.length-1))));
+    chartDate=dates[j];renderCloseReturns(data);
+  };
+}
+async function showCloseReturns() {
+  const tag = state.navigation;
+  view.innerHTML = '<div class="card center mute">종가 수익률을 불러오는 중…</div>';
+  const data = await api("/api/close-returns");
+  if (state.tab!=="returns" || tag!==state.navigation) return;
+  if (!data.dates.length || !data.members.length) {
+    view.innerHTML = '<div class="card center"><p class="mute">아직 표시할 종가 수익률이 없어요. 장 마감 후 다시 확인해 주세요.</p><button id="close-retry" class="btn-ghost">다시 확인</button></div>';
+    $("#close-retry").onclick = () => go("returns");
+    return;
+  }
+  if (!data.dates.includes(chartDate)) chartDate=null;
+  if (selectedSeries != null && selectedSeries >= data.members.length) selectedSeries=null;
+  renderCloseReturns(data);
+}
+
+const screens = { board: showBoard, me: showMe, returns: showCloseReturns };
 async function go(tab) {
   if (state.busy.size) return toast("포트 열람 확인이 끝나면 이동할 수 있어요.");
   state.tab = tab;
+  const navigation = state.navigation = (state.navigation || 0) + 1;
   document.querySelectorAll("nav button").forEach((b) => b.classList.toggle("on", b.dataset.tab === tab));
   window.scrollTo(0, 0);
-  try { await screens[tab](); } catch (e) { view.innerHTML = `<div class="card center mute">${esc(e.message)}</div>`; }
+  try { await screens[tab](); } catch (e) { if (navigation !== state.navigation) return; view.innerHTML = `<div class="card center mute">${esc(e.message)}</div>`; }
 }
 document.querySelectorAll("nav button").forEach((b) => b.onclick = () => go(b.dataset.tab));
 
