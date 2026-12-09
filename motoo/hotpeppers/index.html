@@ -424,7 +424,8 @@ async function showMe() {
     <div class="card list">${me.positions.length ? me.positions.map((p) => `
       <div class="row">
         <div class="grow"><div class="ell"><b>${esc(p.name)}</b></div>
-          <div class="mute num">${p.qty.toLocaleString()}주 · 현재가 ${px(p.last)}</div></div>
+          <div class="mute num">${p.qty.toLocaleString()}주 · 현재가 ${px(p.last)}</div>
+          <div class="mute num">평단 ${px(Math.round(p.cost / p.qty))}</div></div>
         <div class="num" style="text-align:right"><b>${man(p.value)}원</b>
           <div class="${cls(p.pnl_pct)}" style="font-size:13px">${pct(p.pnl_pct)} (${man(p.value - p.cost)})</div></div>
       </div>`).join("") : '<div class="mute">아직 산 종목이 없어요. 봇에서 /매수 삼성전자 100주 처럼 사 보세요.</div>'}</div>
