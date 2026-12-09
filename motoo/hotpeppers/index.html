@@ -398,8 +398,43 @@ async function showMe() {
         <div class="num" style="text-align:right"><b>${man(p.value)}원</b>
           <div class="${cls(p.pnl_pct)}" style="font-size:13px">${pct(p.pnl_pct)} (${man(p.value - p.cost)})</div></div>
       </div>`).join("") : '<div class="mute">아직 산 종목이 없어요. 봇에서 /매수 삼성전자 100주 처럼 사 보세요.</div>'}</div>
+    <h2>매매내역 <span class="mute" style="font-weight:400;font-size:12px">나만 보여요</span></h2>
+    <div id="mytrades"><div class="card mute">불러오는 중…</div></div>
 `;
   $("#reshot").onclick = () => showSelfie(true);
+  loadMyTrades(0);
+}
+
+// 내 매매내역 (서버가 내 것만 준다)
+const when = (ts) => { const d = new Date(ts * 1000 + 9 * 3600 * 1000); const z = (n) => String(n).padStart(2, "0");
+  return `${d.getUTCMonth() + 1}/${d.getUTCDate()} ${z(d.getUTCHours())}:${z(d.getUTCMinutes())}`; };
+async function loadMyTrades(before) {
+  const box = $("#mytrades"); if (!box) return;
+  let data;
+  try { data = await api("/api/my-trades?limit=30" + (before ? "&before=" + before : "")); }
+  catch (e) { box.innerHTML = `<div class="card mute">${esc(e.message)}</div>`; return; }
+  if (!$("#mytrades")) return;
+  const rows = data.rows.map((r) => `
+    <div style="padding:9px 0;border-bottom:1px solid var(--line)">
+      <div class="row"><span class="grow ell"><span class="${r.side === "buy" ? "up" : "down"}"><b>${r.side === "buy" ? "매수" : "매도"}</b></span> <b>${esc(r.name)}</b></span>
+        <span class="mute num" style="font-size:12px">${when(r.ts)}</span></div>
+      <div class="row mute num" style="font-size:13px;margin-top:2px"><span class="grow">${r.qty.toLocaleString()}주 × ${r.price.toLocaleString()}원 = ${man(r.krw)}원</span>
+        ${r.pnl != null ? `<span class="${cls(r.pnl)}">${r.pnl > 0 ? "+" : ""}${man(r.pnl)}원</span>` : ""}</div>
+      ${r.memo ? `<div class="mute" style="font-size:12px">${esc(r.memo)}</div>` : ""}
+    </div>`).join("");
+  const t = data.total;
+  const head = before ? "" : `<div class="mute num" style="font-size:13px;padding-bottom:6px;border-bottom:1px solid var(--line)">
+      <div>총 ${t.n}건 · 매수 ${t.buys} · 매도 ${t.sells}</div>
+      <div>실현손익 <span class="${cls(t.pnl)}">${t.pnl > 0 ? "+" : ""}${man(t.pnl)}원</span> · 수수료·세금 ${man(t.fee)}원</div></div>`;
+  const more = data.more ? `<button class="btn-sub" id="moretrades">더 보기</button>` : "";
+  if (before) {
+    $("#moretrades")?.remove();
+    $("#mytrades .card").insertAdjacentHTML("beforeend", rows + more);
+  } else {
+    box.innerHTML = data.rows.length ? `<div class="card">${head}${rows}${more}</div>` : '<div class="card mute">아직 매매한 게 없어요.</div>';
+  }
+  const btn = $("#moretrades");
+  if (btn) btn.onclick = () => { btn.disabled = true; loadMyTrades(data.rows.at(-1).id); };
 }
 
 async function showJoin(name) {
@@ -477,6 +512,7 @@ function renderCloseReturns(data) {
   }).join("");
   view.innerHTML = '<section class="card"><div class="row"><strong class="grow">종가 수익률</strong><span class="mute">KRX 15:30</span></div>'
     + (data.pending_date ? '<p class="mute" role="status">' + esc(chartDay(data.pending_date)) + ' 종가 집계 중</p>' : '')
+    + ((data.provisional || []).length ? '<p class="mute" role="status">' + data.provisional.map(chartDay).map(esc).join(", ") + ' 종가는 장 마감 직후 값이에요. 다음 날 아침 거래소 확정 자료로 바뀌어요.</p>' : '')
     + '<div class="row close-modes"><button class="btn-ghost" data-mode="cumulative" aria-pressed="' + (chartMode==="cumulative")
     + '">누적</button><button class="btn-ghost" data-mode="daily" aria-pressed="' + (chartMode==="daily") + '">전일 대비</button></div>'
     + '<p class="mute">' + (chartMode==="cumulative" ? '대회 시작금 대비 수익률' : '직전 거래일 종가 평가액 대비 수익률') + '</p>'
